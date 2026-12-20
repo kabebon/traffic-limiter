@@ -1,23 +1,23 @@
-# Binaries
-/orchestrator
-/bin/
-/dist/
-
-# Local env / data
 .env
-data/
+.env.*
+!.env.example
+/data/
+/backups/
 *.sqlite
 *.sqlite-*
-
-# Bedolaga bot reference — separate project, NOT part of this repo.
-remnawave-bedolaga-telegram-bot-main/
-remnawave-bedolaga-telegram-bot/
-
-# Editor
-.idea/
-.vscode/
-*.swp
-
-# OS
-.DS_Store
-Thumbs.db
+*.db
+*.db-*
+*.log
+*.bak
+*.bak.*
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.pem
+*.key
+*.p12
+*.pfx
+__pycache__/
+/dist/
+/orchestrator

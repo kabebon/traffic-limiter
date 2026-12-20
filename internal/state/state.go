@@ -41,20 +41,20 @@ const (
 
 // UserState is the persisted state for one user.
 type UserState struct {
-	UserUUID            string
-	WLState             WLState
-	WLGraceUntil        sql.NullInt64
-	WLOriginalLimit     sql.NullInt64
-	WLOriginalStrategy  sql.NullString
-	WLOverLimit         sql.NullInt64
-	BasicUsedBytes      int64
-	BasicLimitBytes     int64
-	BasicState          BasicState
-	LastWLLimitedAt     sql.NullInt64
-	LastBasicLimitedAt  sql.NullInt64
-	LastReconciledAt    sql.NullInt64
-	CreatedAt           int64
-	UpdatedAt           int64
+	UserUUID           string
+	WLState            WLState
+	WLGraceUntil       sql.NullInt64
+	WLOriginalLimit    sql.NullInt64
+	WLOriginalStrategy sql.NullString
+	WLOverLimit        sql.NullInt64
+	BasicUsedBytes     int64
+	BasicLimitBytes    int64
+	BasicState         BasicState
+	LastWLLimitedAt    sql.NullInt64
+	LastBasicLimitedAt sql.NullInt64
+	LastReconciledAt   sql.NullInt64
+	CreatedAt          int64
+	UpdatedAt          int64
 }
 
 // Store wraps a SQLite database.
@@ -271,6 +271,7 @@ func (s *Store) IterWLUsers(ctx context.Context, fn func(*UserState) error) erro
 		return err
 	}
 	defer rows.Close()
+	var snapshot []UserState
 	for rows.Next() {
 		var st UserState
 		if err := rows.Scan(
@@ -281,9 +282,18 @@ func (s *Store) IterWLUsers(ctx context.Context, fn func(*UserState) error) erro
 		); err != nil {
 			return err
 		}
-		if err := fn(&st); err != nil {
+		snapshot = append(snapshot, st)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for i := range snapshot {
+		if err := fn(&snapshot[i]); err != nil {
 			return err
 		}
 	}
-	return rows.Err()
+	return nil
 }

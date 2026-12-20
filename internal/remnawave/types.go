@@ -16,11 +16,11 @@ const (
 type TrafficLimitStrategy string
 
 const (
-	NoReset       TrafficLimitStrategy = "NO_RESET"
-	Day           TrafficLimitStrategy = "DAY"
-	Week          TrafficLimitStrategy = "WEEK"
-	Month         TrafficLimitStrategy = "MONTH"
-	MonthRolling  TrafficLimitStrategy = "MONTH_ROLLING"
+	NoReset      TrafficLimitStrategy = "NO_RESET"
+	Day          TrafficLimitStrategy = "DAY"
+	Week         TrafficLimitStrategy = "WEEK"
+	Month        TrafficLimitStrategy = "MONTH"
+	MonthRolling TrafficLimitStrategy = "MONTH_ROLLING"
 )
 
 // SquadUUID is a string UUID identifying an internal squad.
@@ -51,9 +51,9 @@ func (s *SquadList) UnmarshalJSON(data []byte) error {
 
 	// Fall back to array of objects: [{"uuid":"..."}, ...].
 	var objs []struct {
-		UUID     string `json:"uuid"`
+		UUID      string `json:"uuid"`
 		SquadUUID string `json:"squadUuid"`
-		Name     string `json:"name"`
+		Name      string `json:"name"`
 	}
 	if err := json.Unmarshal(data, &objs); err != nil {
 		return err
@@ -88,9 +88,11 @@ func (s SquadList) Strings() []string {
 	return out
 }
 
-// User is the subset of user fields we read/write.
+// User is the subset of user fields we read/write. decodeUser maps a v3 ID
+// to the legacy internal UUID string field; squad UUIDs are unchanged.
 type User struct {
-	UUID                 string               `json:"uuid"`
+	ID                   int64                `json:"id,omitempty"`
+	UUID                 string               `json:"uuid,omitempty"`
 	Username             string               `json:"username,omitempty"`
 	Status               UserStatus           `json:"status"`
 	ActiveInternalSquads SquadList            `json:"activeInternalSquads,omitempty"`
@@ -105,10 +107,11 @@ type User struct {
 // patchUserRequest is the body of PATCH /api/users. The panel expects
 // activeInternalSquads as a string array (not an array of objects).
 type patchUserRequest struct {
-	UUID                 string               `json:"uuid"`
-	Status               *UserStatus          `json:"status,omitempty"`
-	ActiveInternalSquads *[]string            `json:"activeInternalSquads,omitempty"`
-	TrafficLimitBytes    *int64               `json:"trafficLimitBytes,omitempty"`
+	ID                   int64                 `json:"id,omitempty"`
+	UUID                 string                `json:"uuid,omitempty"`
+	Status               *UserStatus           `json:"status,omitempty"`
+	ActiveInternalSquads *[]string             `json:"activeInternalSquads,omitempty"`
+	TrafficLimitBytes    *int64                `json:"trafficLimitBytes,omitempty"`
 	TrafficLimitStrategy *TrafficLimitStrategy `json:"trafficLimitStrategy,omitempty"`
 }
 

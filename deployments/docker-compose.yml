@@ -3,22 +3,38 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    image: traffic-limiter:latest
+
+    image: traffic-limiter:local
+
     container_name: traffic-limiter
+
     restart: unless-stopped
+
     env_file:
       - ../.env
+
     volumes:
       - ../data:/data
+
     networks:
       - remnawave-net
-    # If the panel runs on the same host, publish the webhook port behind your
-    # reverse proxy. Otherwise expose it directly.
+
     ports:
       - "127.0.0.1:8088:8080"
+
+    security_opt:
+      - no-new-privileges:true
+
+    cap_drop:
+      - ALL
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 networks:
   remnawave-net:
     external: true
-    # If you don't have an external panel network, switch to:
-    # name: remnawave-net
+    name: ${REMNAWAVE_NETWORK:-remnawave-network}

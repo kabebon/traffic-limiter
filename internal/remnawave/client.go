@@ -47,7 +47,13 @@ func (c *Client) RawGet(ctx context.Context, path string) ([]byte, error) {
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("X-Api-Key", c.token)
+	if req.URL.Scheme == "http" && req.URL.Host == "remnawave:3000" {
+        req.Header.Set("X-Forwarded-Proto", "https")
+        req.Header.Set("X-Forwarded-For", "127.0.0.1")
+        req.Header.Set("X-Real-IP", "127.0.0.1")
+    } else {
+        req.Header.Set("X-Api-Key", c.token)
+    }
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("http GET %s: %w", path, err)
@@ -84,7 +90,13 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	// Panel accepts either Bearer or X-Api-Key; bedolaga-bot sets both. We do
 	// the same for compatibility across auth modes (api_key / caddy / basic).
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("X-Api-Key", c.token)
+	if req.URL.Scheme == "http" && req.URL.Host == "remnawave:3000" {
+        req.Header.Set("X-Forwarded-Proto", "https")
+        req.Header.Set("X-Forwarded-For", "127.0.0.1")
+        req.Header.Set("X-Real-IP", "127.0.0.1")
+    } else {
+        req.Header.Set("X-Api-Key", c.token)
+    }
 
 	resp, err := c.http.Do(req)
 	if err != nil {

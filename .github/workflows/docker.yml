@@ -1,0 +1,48 @@
+name: Publish GHCR (manual, after rights clearance)
+on:
+  workflow_dispatch:
+    inputs:
+      rights_confirmed:
+        description: 'Upstream redistribution permission obtained'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    if: inputs.rights_confirmed == true && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Release gates
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          python3 scripts/check-public.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+          go test -timeout 120s ./...
+          go vet ./...
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Publish tagged image only
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$repo:$GITHUB_REF_NAME" --push .

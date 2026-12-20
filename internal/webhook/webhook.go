@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/traffic-limiter/internal/remnawave"
 )
@@ -20,7 +22,7 @@ type EventHandler interface {
 
 // Event is the normalized webhook event.
 type Event struct {
-	Type     string          // e.g. "user.limited", "user.traffic_reset", "user.modified"
+	Type     string // e.g. "user.limited", "user.traffic_reset", "user.modified"
 	UserUUID string
 	Raw      json.RawMessage
 	// Data holds the structured view of the panel's `data` object. Fields are
@@ -83,29 +85,49 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Remnawave payload: {"event":"user.limited","data":{"uuid":"..."}}
 	// (some versions also send scope/userUuid at top level).
 	var env struct {
-		Event string          `json:"event"`
-		Scope string          `json:"scope"`
-		UUID  string          `json:"uuid"`
-		Data  json.RawMessage `json:"data"`
+		Event    string          `json:"event"`
+		Scope    string          `json:"scope"`
+		UUID     string          `json:"uuid"`
+		ID       int64           `json:"id"`
+		UserID   int64           `json:"userId"`
+		UserUUID string          `json:"userUuid"`
+		Data     json.RawMessage `json:"data"`
 	}
 	if err := json.Unmarshal(body, &env); err != nil {
 		http.Error(w, "decode body", http.StatusBadRequest)
 		return
 	}
 
-	uuid := env.UUID
-	if uuid == "" && len(env.Data) > 0 {
+	uuid := firstNonEmpty(env.UUID, env.UserUUID)
+	if len(env.Data) > 0 {
 		var d struct {
+			ID       int64  `json:"id"`
+			UserID   int64  `json:"userId"`
 			UUID     string `json:"uuid"`
 			UserUUID string `json:"userUuid"`
 			User     struct {
 				UUID string `json:"uuid"`
+				ID   int64  `json:"id"`
 			} `json:"user"`
 		}
 		_ = json.Unmarshal(env.Data, &d)
-		uuid = firstNonEmpty(d.UUID, d.UserUUID, d.User.UUID)
+		uuid = firstNonEmpty(uuid, d.UUID, d.UserUUID, d.User.UUID)
+		for _, id := range []int64{d.ID, d.UserID, d.User.ID, env.UserID, env.ID} {
+			if id > 0 {
+				uuid = strconv.FormatInt(id, 10)
+				break
+			}
+		}
 	}
 
+	if uuid == "" {
+		for _, id := range []int64{env.UserID, env.ID} {
+			if id > 0 {
+				uuid = strconv.FormatInt(id, 10)
+				break
+			}
+		}
+	}
 	eventType := env.Event
 	if eventType == "" {
 		http.Error(w, "missing event type", http.StatusBadRequest)
@@ -128,8 +150,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(env.Data, &data)
 	}
 	// Prefer the top-level uuid (already resolved) over data.uuid for consistency.
-	if data.UUID == "" {
-		data.UUID = uuid
+	data.UUID = uuid
+	if data.UsedTrafficBytes == nil && len(env.Data) > 0 {
+		var nested struct {
+			UserTraffic struct {
+				Used *int64 `json:"usedTrafficBytes"`
+			} `json:"userTraffic"`
+		}
+		if json.Unmarshal(env.Data, &nested) == nil {
+			data.UsedTrafficBytes = nested.UserTraffic.Used
+		}
 	}
 
 	evt := Event{Type: eventType, UserUUID: uuid, Raw: body, Data: data}
@@ -137,7 +167,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Detached context: webhook retries only fire on connection failure,
 		// so we must complete even if the original request is gone.
 		ctx := context.Background()
-		_ = h.dispatcher.Handle(ctx, evt)
+		slog.Info("webhook received", "event", evt.Type, "user", evt.UserUUID)
+		if err := h.dispatcher.Handle(ctx, evt); err != nil {
+			slog.Error("webhook handler failed", "event", evt.Type, "user", evt.UserUUID, "error", err)
+		} else {
+			slog.Info("webhook handler completed", "event", evt.Type, "user", evt.UserUUID)
+		}
 	}()
 }
 
