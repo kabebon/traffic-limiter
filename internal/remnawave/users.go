@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
 )
 
 // GetUser returns the current state of a user. Reads the userTraffic block
 // to populate UsedBytes.
 func (c *Client) GetUser(ctx context.Context, uuid string) (*User, error) {
-	return c.getUserByPath(ctx, "/api/users/"+uuid)
+	return c.getUserByPath(ctx, "/api/users/"+url.PathEscape(uuid))
 }
 
 // FindUserByShortUUID resolves a short UUID (the public subscription id, e.g.
@@ -127,11 +129,14 @@ func decodeUser(raw json.RawMessage) (*User, error) {
 		return nil, err
 	}
 	// UsedBytes comes from userTraffic.usedTrafficBytes.
+	if u.ID > 0 {
+		u.UUID = strconv.FormatInt(u.ID, 10)
+	}
 	if len(u.RawUserTraffic) > 0 {
 		var t struct {
-			Used                 int64 `json:"usedTrafficBytes"`
-			LifetimeUsed         int64 `json:"lifetimeUsedTrafficBytes"`
-			LastConnectedNode    any   `json:"lastConnectedNodeUuid"`
+			Used              int64 `json:"usedTrafficBytes"`
+			LifetimeUsed      int64 `json:"lifetimeUsedTrafficBytes"`
+			LastConnectedNode any   `json:"lastConnectedNodeUuid"`
 		}
 		_ = json.Unmarshal(u.RawUserTraffic, &t)
 		u.UsedBytes = t.Used
@@ -149,6 +154,10 @@ func (c *Client) PatchUser(ctx context.Context, uuid string, status *UserStatus,
 		Status:               status,
 		TrafficLimitBytes:    trafficLimitBytes,
 		TrafficLimitStrategy: strategy,
+	}
+	if id, err := strconv.ParseInt(uuid, 10, 64); err == nil && id > 0 {
+		body.ID = id
+		body.UUID = ""
 	}
 	if squads != nil {
 		// Copy to avoid the caller's slice being mutated by json marshalling surprises.

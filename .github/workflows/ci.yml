@@ -1,0 +1,52 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Verify public tree
+        run: python3 scripts/check-public.py
+      - name: Validate deployment scripts
+        run: |
+          for script in *.sh scripts/*.sh; do bash -n "$script"; done
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+      - name: Verify modules and run full Go tests
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go mod verify
+          go test -timeout 120s ./...
+          go vet ./...
+      - name: Build and smoke-test container (no production API)
+        run: |
+          set -euo pipefail
+          docker build -t traffic-limiter:ci .
+          trap 'docker rm -f limiter-ci >/dev/null 2>&1 || true' EXIT
+          docker run -d --name limiter-ci -p 127.0.0.1:8088:8080 \
+            -e REMNAWAVE_PANEL_URL=http://remnawave:3000 \
+            -e REMNAWAVE_API_TOKEN=ci-fake-token \
+            -e WEBHOOK_SECRET_VALUE=ci-fake-webhook-secret \
+            -e BASIC_SQUAD_UUID=11111111-0000-0000-0000-000000000001 \
+            -e WHITELIST_SQUAD_UUID=22222222-0000-0000-0000-000000000002 \
+            -e STATE_API_TOKEN=ci-fake-state-token \
+            -e DB_PATH=/data/state.sqlite traffic-limiter:ci
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:8088/healthz; then break; fi
+            sleep 1
+          done
+          test "$(curl -fsS http://127.0.0.1:8088/healthz)" = ok
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' http://127.0.0.1:8088/webhook)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8088/api/state/42)" = 401

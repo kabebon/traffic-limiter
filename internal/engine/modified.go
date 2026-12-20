@@ -16,10 +16,10 @@ import (
 // It must NOT unblock whitelist just because the panel reports unlimited
 // trafficLimitBytes=0 for basic-only access. The correct signal is one of:
 //
-//   1. The user's CURRENT usedTrafficBytes is below their ORIGINAL (pre-block)
-//      limit — meaning the bot reset their traffic or the cycle rolled over.
-//   2. The user's trafficLimitBytes is now ABOVE the original limit — meaning
-//      the bot added extra quota (докупка).
+//  1. The user's CURRENT usedTrafficBytes is below their ORIGINAL (pre-block)
+//     limit — meaning the bot reset their traffic or the cycle rolled over.
+//  2. The user's trafficLimitBytes is now ABOVE the original limit — meaning
+//     the bot added extra quota (докупка).
 //
 // We always re-read the panel user to avoid acting on a stale webhook payload
 // (the panel may have fired user.modified several times in quick succession).
@@ -56,6 +56,9 @@ func (e *Engine) onUserModified(ctx context.Context, userUUID string, d webhook.
 // grace/block; it is the authoritative "how much the user is paying for".
 // The panel's current state is `panel`.
 func shouldRestoreWhitelist(st *state.UserState, panel *remnawave.User) bool {
+	if panel.Status == remnawave.StatusDisabled || panel.Status == remnawave.StatusExpired {
+		return false
+	}
 	originalLimit := int64(0)
 	if st.WLOriginalLimit.Valid {
 		originalLimit = st.WLOriginalLimit.Int64

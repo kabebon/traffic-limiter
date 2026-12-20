@@ -19,7 +19,16 @@ func (e *Engine) onUserLimited(ctx context.Context, userUUID string) error {
 			if st.WLState == state.WLActive {
 				// Capture the panel-side paid limit/strategy before switching the
 				// user to basic-only unlimited access.
-				panel, _ := e.client.GetUser(ctx, userUUID)
+				panel, err := e.client.GetUser(ctx, userUUID)
+				if err != nil {
+					return err
+				}
+				if panel == nil {
+					return fmt.Errorf("empty user response")
+				}
+				if panel.Status != remnawave.StatusLimited || !remnawave.HasSquad(panel, e.cfg.WhitelistSquadUUID) {
+					return nil
+				}
 				overLimit := int64(0)
 				originalLimit := int64(0)
 				originalStrategy := remnawave.NoReset
@@ -40,7 +49,16 @@ func (e *Engine) onUserLimited(ctx context.Context, userUUID string) error {
 			// Re-fires in grace/blocked are treated as repair attempts. This keeps
 			// already-limited users moving to basic-only even if an earlier run
 			// recorded state but failed to patch the panel.
-			panel, _ := e.client.GetUser(ctx, userUUID)
+			panel, err := e.client.GetUser(ctx, userUUID)
+			if err != nil {
+				return err
+			}
+			if panel == nil {
+				return fmt.Errorf("empty user response")
+			}
+			if panel.Status != remnawave.StatusLimited {
+				return nil
+			}
 			return e.blockWhitelist(ctx, st, panel, now)
 		})
 	})
@@ -70,6 +88,9 @@ func (e *Engine) blockWhitelist(ctx context.Context, st *state.UserState, panel 
 		panel = p
 	}
 
+	if panel.Status == remnawave.StatusDisabled || panel.Status == remnawave.StatusExpired {
+		return nil
+	}
 	// Preserve originals if we didn't capture them at grace entry.
 	if !st.WLOriginalLimit.Valid && panel.DataLimitBytes > 0 {
 		st.WLOriginalLimit = nullableInt64(panel.DataLimitBytes)
@@ -123,5 +144,5 @@ func (e *Engine) callPatch(ctx context.Context, userUUID string,
 }
 
 // nullableInt64 / nullableString wrap Go values into sql.Null* helpers.
-func nullableInt64(v int64) state.NullInt64        { return state.NullInt64{Int64: v, Valid: true} }
-func nullableString(v string) state.NullString      { return state.NullString{String: v, Valid: true} }
+func nullableInt64(v int64) state.NullInt64    { return state.NullInt64{Int64: v, Valid: true} }
+func nullableString(v string) state.NullString { return state.NullString{String: v, Valid: true} }

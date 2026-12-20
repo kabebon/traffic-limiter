@@ -19,6 +19,9 @@ func (e *Engine) Reconcile(ctx context.Context) {
 		if err != nil || panel == nil {
 			return nil
 		}
+		if panel.Status == remnawave.StatusDisabled || panel.Status == remnawave.StatusExpired {
+			return nil
+		}
 
 		// 1) Grace/blocked repair: make sure the panel actually got the
 		// basic-only ACTIVE patch. This repairs users stranded by an earlier

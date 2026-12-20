@@ -1,0 +1,12 @@
+# Keep build context limited to Go sources and dependency manifests.
+**
+!Dockerfile
+!go.mod
+!go.sum
+!internal/
+!internal/**
+!cmd/
+!cmd/**
+**/*.bak
+**/.env*
+**/*.sqlite*
